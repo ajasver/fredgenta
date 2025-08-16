@@ -9,12 +9,55 @@
 </head>
 <body>
     <div class="apc-container">
+        <!-- Top Panel: Global Controls -->
+        <div class="top-panel">
+            <div class="global-controls">
+                <button class="global-btn power" id="power-btn">
+                    <i class="fas fa-power-off"></i>
+                    <span>POWER</span>
+                </button>
+                <button class="global-btn" id="settings-btn">
+                    <i class="fas fa-cog"></i>
+                    <span>SETTINGS</span>
+                </button>
+                <button class="global-btn" id="cloud-btn">
+                    <i class="fas fa-cloud"></i>
+                    <span>CLOUD</span>
+                </button>
+            </div>
+        </div>
+
         <!-- Main Hardware Panel -->
         <div class="hardware-panel">
             
             <!-- LEFT SECTION: MPC STYLE 8 KNOBS + 4 SAMPLE PADS -->
             <div class="mpc-section">
                 <div class="section-header">MAGENTA MPC</div>
+                
+                <!-- Preset Banks -->
+                <div class="preset-banks-section">
+                    <div class="bank-controls">
+                        <div class="bank-selector">
+                            <label>BANK:</label>
+                            <select id="preset-bank-select">
+                                <option value="1">A</option>
+                                <option value="2">B</option>
+                                <option value="3">C</option>
+                                <option value="4">D</option>
+                            </select>
+                        </div>
+                        <div class="bank-actions">
+                            <button class="bank-btn load" id="load-bank">LOAD</button>
+                            <button class="bank-btn save" id="save-bank">SAVE</button>
+                        </div>
+                    </div>
+                    <div class="preset-buttons">
+                        <button class="preset-btn" id="preset-1" data-slot="1">1</button>
+                        <button class="preset-btn" id="preset-2" data-slot="2">2</button>
+                        <button class="preset-btn" id="preset-3" data-slot="3">3</button>
+                        <button class="preset-btn" id="preset-4" data-slot="4">4</button>
+                    </div>
+                </div>
                 
                 <!-- 8 Knobs Grid (4x2) -->
                 <div class="knobs-grid">
@@ -279,14 +322,40 @@
                     </div>
                 </div>
 
-                <!-- Quick Preset Section -->
-                <div class="preset-section">
-                    <div class="section-header">PRESETS</div>
-                    <div class="preset-buttons">
-                        <button class="preset-btn" id="preset-lofi">LOFI</button>
-                        <button class="preset-btn" id="preset-jazz">JAZZ</button>
-                        <button class="preset-btn" id="preset-trap">TRAP</button>
-                        <button class="preset-btn" id="preset-ambient">AMBIENT</button>
+
+                <!-- Audio Parameters -->
+                <div class="audio-params-section">
+                    <div class="section-header">AUDIO PARAMETERS</div>
+                    
+                    <!-- BPM/Tempo Controls -->
+                    <div class="tempo-controls">
+                        <div class="tempo-display">
+                            <input type="number" class="tempo-value" id="tempo-value" value="120" min="60" max="200">
+                            <div class="tempo-label">BPM</div>
+                            <button class="tap-tempo-btn" id="tap-tempo">TAP</button>
+                        </div>
+                    </div>
+                    
+                    <!-- Magenta RT Parameters -->
+                    <div class="magenta-controls">
+                        <div class="control-group">
+                            <label>TEMP</label>
+                            <input type="range" id="temperature-slider" min="0" max="2" step="0.1" value="1.2">
+                            <span class="value-display" id="temperature-value">1.2</span>
+                        </div>
+                        <div class="control-group">
+                            <label>GUID</label>
+                            <input type="range" id="guidance-slider" min="0" max="5" step="0.1" value="1.5">
+                            <span class="value-display" id="guidance-value">1.5</span>
+                        </div>
+                        <div class="control-group">
+                            <label>LOOP</label>
+                            <select id="beats-per-loop">
+                                <option value="4">4</option>
+                                <option value="8" selected>8</option>
+                                <option value="16">16</option>
+                            </select>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -295,21 +364,19 @@
             <div class="audio-section">
                 <div class="section-header">AUDIO I/O</div>
                 
-                <!-- Device Selection -->
-                <div class="device-panel">
-                    <div class="device-group">
-                        <label>INPUT DEVICE</label>
-                        <select id="inputDevice" class="device-select">
-                            <option value="">Loading...</option>
-                        </select>
+                <!-- Dual Waveform Display -->
+                <div class="waveform-display">
+                    <div class="waveform-section">
+                        <div class="waveform-label">INPUT</div>
+                        <canvas id="input-waveform-canvas" width="320" height="50"></canvas>
                     </div>
-                    <div class="device-group">
-                        <label>OUTPUT DEVICE</label>
-                        <select id="outputDevice" class="device-select">
-                            <option value="">Loading...</option>
-                        </select>
+                    <div class="waveform-divider"></div>
+                    <div class="waveform-section">
+                        <div class="waveform-label">OUTPUT</div>
+                        <canvas id="output-waveform-canvas" width="320" height="50"></canvas>
                     </div>
                 </div>
+                
 
                 <!-- VU Meters -->
                 <div class="vu-meters">
@@ -351,11 +418,6 @@
                     </div>
                 </div>
 
-                <!-- Waveform Display -->
-                <div class="waveform-display">
-                    <canvas id="waveform-canvas" width="320" height="120"></canvas>
-                </div>
-
                 <!-- System Status -->
                 <div class="status-panel">
                     <div class="status-row">
@@ -371,29 +433,7 @@
                         <span class="status-value" id="active-tracks">0/8</span>
                     </div>
                 </div>
-            </div>
-        </div>
 
-        <!-- Bottom Panel: Global Controls -->
-        <div class="bottom-panel">
-            <div class="global-controls">
-                <button class="global-btn power" id="power-btn">
-                    <i class="fas fa-power-off"></i>
-                    <span>POWER</span>
-                </button>
-                <button class="global-btn" id="settings-btn">
-                    <i class="fas fa-cog"></i>
-                    <span>SETTINGS</span>
-                </button>
-                <button class="global-btn" id="cloud-btn">
-                    <i class="fas fa-cloud"></i>
-                    <span>CLOUD</span>
-                </button>
-                <div class="tempo-display">
-                    <input type="number" class="tempo-value" id="tempo-value" value="120" min="60" max="200">
-                    <div class="tempo-label">BPM</div>
-                    <button class="tap-tempo-btn" id="tap-tempo">TAP</button>
-                </div>
             </div>
         </div>
     </div>
@@ -423,6 +463,70 @@
             <div class="modal-footer">
                 <button class="modal-btn cancel" id="modal-cancel">Cancel</button>
                 <button class="modal-btn save" id="modal-save">Save</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Settings Modal -->
+    <div class="modal-overlay" id="settings-modal" style="display: none;">
+        <div class="modal-content settings-modal">
+            <div class="modal-header">
+                <h3>System Settings</h3>
+                <button class="modal-close" id="settings-modal-close">×</button>
+            </div>
+            <div class="modal-body">
+                <div class="settings-section">
+                    <h4>Audio Devices</h4>
+                    <div class="device-group">
+                        <label>Input Device:</label>
+                        <select id="inputDevice" class="device-select">
+                            <option value="">Loading...</option>
+                        </select>
+                    </div>
+                    <div class="device-group">
+                        <label>Output Device:</label>
+                        <select id="outputDevice" class="device-select">
+                            <option value="">Loading...</option>
+                        </select>
+                    </div>
+                </div>
+                
+                <div class="settings-section">
+                    <h4>Audio Settings</h4>
+                    <div class="setting-row">
+                        <label>Sample Rate:</label>
+                        <select id="sampleRate" class="setting-select">
+                            <option value="44100">44.1 kHz</option>
+                            <option value="48000" selected>48 kHz</option>
+                            <option value="96000">96 kHz</option>
+                        </select>
+                    </div>
+                    <div class="setting-row">
+                        <label>Buffer Size:</label>
+                        <select id="bufferSize" class="setting-select">
+                            <option value="512">512 samples</option>
+                            <option value="1024">1024 samples</option>
+                            <option value="2048">2048 samples</option>
+                            <option value="4096" selected>4096 samples</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="settings-section">
+                    <h4>Cloud Service</h4>
+                    <div class="setting-row">
+                        <label>Server URL:</label>
+                        <input type="text" id="serverUrl" class="setting-input" placeholder="ws://localhost:8080/ws" value="ws://localhost:8080/ws">
+                    </div>
+                    <div class="setting-row">
+                        <label>API Key:</label>
+                        <input type="password" id="apiKey" class="setting-input" placeholder="Enter API key...">
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="modal-btn cancel" id="settings-cancel">Cancel</button>
+                <button class="modal-btn save" id="settings-save">Apply Settings</button>
             </div>
         </div>
     </div>

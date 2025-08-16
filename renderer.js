@@ -17,6 +17,22 @@ class FredgentaAPC {
         this.inputVolume = 0.8;
         this.outputVolume = 0.6;
         
+        // Dual waveform display parameters
+        this.inputWaveformData = new Array(320).fill(0); // Side-scrolling buffer
+        this.outputWaveformData = new Array(320).fill(0);
+        this.waveformSampleCounter = 0;
+        
+        // Magenta RT Audio Injection parameters
+        this.chunkDurationSeconds = 2.0;
+        this.chunkSamples = this.sampleRate * this.chunkDurationSeconds; // 96,000 samples
+        this.audioChunkBuffer = new Float32Array(this.chunkSamples * 2); // Stereo
+        this.chunkBufferPosition = 0;
+        this.generatedAudioQueue = []; // Queue for received audio chunks
+        this.isRecordingChunk = false;
+        this.playbackPosition = 0; // Current playback position in current chunk
+        this.currentGeneratedChunk = null; // Currently playing generated chunk
+        this.crossfadeSamples = 1920; // 40ms crossfade at 48kHz (matches Magenta RT)
+        
         // Device lists
         this.audioInputDevices = [];
         this.audioOutputDevices = [];
@@ -33,8 +49,8 @@ class FredgentaAPC {
         this.lastTapTime = 0;
         
         // Dynamic prompt management
-        this.currentSelection = { type: 'track', id: 1 }; // track or sample
-        this.samplePrompts = {};
+        this.currentSelection = { type: 'track', id: 1 }; // track only (samples hidden for now)
+        // this.samplePrompts = {}; // Commented out - samples hidden for simplicity
         
         // AI naming service (Groq via Electron IPC)
         this.useGroqNaming = true;
@@ -44,15 +60,19 @@ class FredgentaAPC {
         this.currentSession = null;
         this.websocket = null;
         
-        // Initialize tracks and samples
+        // Initialize tracks (samples hidden for now)
         this.initializeTracks();
-        this.initializeSamples();
+        // this.initializeSamples(); // Commented out - samples hidden for simplicity
+        
+        // Load saved settings
+        this.loadSettings();
         
         // Initialize UI and audio
         this.initializeUI();
         this.enumerateAudioDevices();
         
-        // Initialize cloud connection
+        // Initialize cloud connection and status
+        this.updateCloudStatus('disconnected');
         this.initializeCloudConnection();
     }
 
@@ -351,7 +371,20 @@ class FredgentaAPC {
         const inputDataL = inputBuffer.getChannelData(0);
         const inputDataR = inputBuffer.getChannelData(1);
         
-        // Debug: Check if we're getting any audio data
+        // Get output audio data for playback
+        const outputDataL = outputBuffer.getChannelData(0);
+        const outputDataR = outputBuffer.getChannelData(1);
+        
+        // Process 2-second chunk buffering for Magenta RT
+        this.bufferAudioChunk(inputDataL, inputDataR);
+        
+        // Mix input with generated audio from queue
+        this.mixGeneratedAudio(outputDataL, outputDataR, inputDataL, inputDataR);
+        
+        // Capture waveform data for visualization (downsample for display)
+        this.captureWaveformData(inputDataL, outputDataL);
+        
+        // Debug audio levels occasionally
         if (Math.random() < 0.005) { // 0.5% of frames
             let maxL = 0, maxR = 0;
             for (let i = 0; i < inputBuffer.length; i++) {
@@ -362,36 +395,88 @@ class FredgentaAPC {
                 console.log('Buffer audio levels:', { 
                     maxL: maxL.toFixed(4), 
                     maxR: maxR.toFixed(4),
-                    bufferSize: inputBuffer.length,
-                    sampleRate: inputBuffer.sampleRate
+                    bufferPosition: this.chunkBufferPosition,
+                    chunkProgress: (this.chunkBufferPosition / this.chunkSamples * 100).toFixed(1) + '%'
                 });
             }
         }
+    }
+    
+    bufferAudioChunk(inputDataL, inputDataR) {
+        const bufferSize = inputDataL.length;
         
-        // For now, just pass through the input with reduced volume
-        const outputDataL = outputBuffer.getChannelData(0);
-        const outputDataR = outputBuffer.getChannelData(1);
-        
-        // Send audio to cloud service for AI processing
-        if (this.websocket && this.websocket.readyState === WebSocket.OPEN) {
-            // Interleave stereo data for sending
-            const interleavedData = new Float32Array(inputBuffer.length * 2);
-            for (let i = 0; i < inputBuffer.length; i++) {
-                interleavedData[i * 2] = inputDataL[i];
-                interleavedData[i * 2 + 1] = inputDataR[i];
-            }
-            
-            // Send to cloud periodically (every 10th buffer to avoid overwhelming)
-            if (Math.random() < 0.1) {
-                this.sendAudioToCloud(interleavedData);
+        // Copy input data into chunk buffer (interleaved stereo)
+        for (let i = 0; i < bufferSize; i++) {
+            if (this.chunkBufferPosition < this.chunkSamples) {
+                const stereoIndex = this.chunkBufferPosition * 2;
+                this.audioChunkBuffer[stereoIndex] = inputDataL[i];
+                this.audioChunkBuffer[stereoIndex + 1] = inputDataR[i];
+                this.chunkBufferPosition++;
             }
         }
         
-        // For now, pass through input with reduced volume to prevent feedback
-        const feedback = 0.05; // Very low to prevent feedback
-        for (let i = 0; i < inputBuffer.length; i++) {
-            outputDataL[i] = inputDataL[i] * feedback;
-            outputDataR[i] = inputDataR[i] * feedback;
+        // When we have a complete 2-second chunk, send it to Magenta RT
+        if (this.chunkBufferPosition >= this.chunkSamples) {
+            this.sendAudioChunkToMagenta();
+            this.resetChunkBuffer();
+        }
+    }
+    
+    resetChunkBuffer() {
+        this.chunkBufferPosition = 0;
+        this.audioChunkBuffer.fill(0);
+        console.log('Reset audio chunk buffer for next 2-second chunk');
+    }
+    
+    mixGeneratedAudio(outputDataL, outputDataR, inputDataL, inputDataR) {
+        const bufferSize = outputDataL.length;
+        
+        // Mix settings
+        const inputFeedback = 0.05; // Low input feedback to prevent loops
+        const generatedVolume = 0.8; // Generated audio volume
+        
+        // Start with low-volume input feedback
+        for (let i = 0; i < bufferSize; i++) {
+            outputDataL[i] = inputDataL[i] * inputFeedback;
+            outputDataR[i] = inputDataR[i] * inputFeedback;
+        }
+        
+        // Mix in generated audio from queue
+        this.playGeneratedAudio(outputDataL, outputDataR, bufferSize, generatedVolume);
+    }
+    
+    playGeneratedAudio(outputDataL, outputDataR, bufferSize, volume) {
+        // If no current chunk and queue has audio, start playing next chunk
+        if (!this.currentGeneratedChunk && this.generatedAudioQueue.length > 0) {
+            this.currentGeneratedChunk = this.generatedAudioQueue.shift();
+            this.playbackPosition = 0;
+            console.log('Started playing new generated audio chunk');
+        }
+        
+        // If we have a current chunk, mix it into the output
+        if (this.currentGeneratedChunk && this.currentGeneratedChunk.playbackData) {
+            const chunkData = this.currentGeneratedChunk.playbackData;
+            const chunkSamples = chunkData.length / 2; // Stereo interleaved
+            
+            for (let i = 0; i < bufferSize; i++) {
+                if (this.playbackPosition < chunkSamples) {
+                    // Get stereo sample from chunk (interleaved format)
+                    const sampleIndex = this.playbackPosition * 2;
+                    const leftSample = chunkData[sampleIndex] || 0;
+                    const rightSample = chunkData[sampleIndex + 1] || 0;
+                    
+                    // Mix with existing output
+                    outputDataL[i] += leftSample * volume;
+                    outputDataR[i] += rightSample * volume;
+                    
+                    this.playbackPosition++;
+                } else {
+                    // Current chunk finished, prepare for next
+                    this.currentGeneratedChunk = null;
+                    this.playbackPosition = 0;
+                    break;
+                }
+            }
         }
     }
 
@@ -474,44 +559,107 @@ class FredgentaAPC {
         }
     }
 
+    captureWaveformData(inputData, outputData) {
+        const bufferSize = inputData.length;
+        const downsample = Math.floor(bufferSize / 32); // Reduce 4096 samples to ~128 points
+        
+        // Downsample audio data for waveform display
+        for (let i = 0; i < bufferSize; i += downsample) {
+            if (this.waveformSampleCounter % 2 === 0) { // Every other sample for smoother scroll
+                // Shift arrays left and add new data point
+                this.inputWaveformData.shift();
+                this.outputWaveformData.shift();
+                
+                // Calculate RMS for this downsample window
+                let inputSum = 0, outputSum = 0;
+                for (let j = 0; j < downsample && (i + j) < bufferSize; j++) {
+                    inputSum += inputData[i + j] * inputData[i + j];
+                    outputSum += outputData[i + j] * outputData[i + j];
+                }
+                
+                const inputRMS = Math.sqrt(inputSum / downsample);
+                const outputRMS = Math.sqrt(outputSum / downsample);
+                
+                this.inputWaveformData.push(inputRMS);
+                this.outputWaveformData.push(outputRMS);
+            }
+            this.waveformSampleCounter++;
+        }
+    }
+    
     updateWaveform() {
-        if (!this.inputAnalyser) return;
-
-        const canvas = document.getElementById('waveform-canvas');
-        if (!canvas) return;
+        this.updateDualWaveform();
+    }
+    
+    updateDualWaveform() {
+        const inputCanvas = document.getElementById('input-waveform-canvas');
+        const outputCanvas = document.getElementById('output-waveform-canvas');
         
+        if (!inputCanvas || !outputCanvas) return;
+        
+        this.drawWaveform(inputCanvas, this.inputWaveformData, '#00ff41', 'INPUT');
+        this.drawWaveform(outputCanvas, this.outputWaveformData, '#ff6b00', 'OUTPUT');
+    }
+    
+    drawWaveform(canvas, waveformData, color, label) {
         const ctx = canvas.getContext('2d');
-        const bufferLength = this.inputAnalyser.frequencyBinCount;
-        const dataArray = new Uint8Array(bufferLength);
-        
-        this.inputAnalyser.getByteFrequencyData(dataArray);
+        const width = canvas.width;
+        const height = canvas.height;
+        const centerY = height / 2;
         
         // Clear canvas
         ctx.fillStyle = '#000';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillRect(0, 0, width, height);
+        
+        // Draw center line
+        ctx.strokeStyle = '#333';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(0, centerY);
+        ctx.lineTo(width, centerY);
+        ctx.stroke();
         
         // Draw waveform
-        ctx.lineWidth = 1;
-        ctx.strokeStyle = '#00ff41';
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.5;
         ctx.beginPath();
         
-        const sliceWidth = canvas.width / bufferLength;
-        let x = 0;
+        const stepX = width / waveformData.length;
         
-        for (let i = 0; i < bufferLength; i++) {
-            const v = dataArray[i] / 255.0;
-            const y = v * canvas.height;
+        for (let i = 0; i < waveformData.length; i++) {
+            const x = i * stepX;
+            const amplitude = waveformData[i] * centerY * 8; // Scale amplitude
+            const y = centerY - amplitude;
             
             if (i === 0) {
-                ctx.moveTo(x, canvas.height - y);
+                ctx.moveTo(x, y);
             } else {
-                ctx.lineTo(x, canvas.height - y);
+                ctx.lineTo(x, y);
             }
-            
-            x += sliceWidth;
         }
         
         ctx.stroke();
+        
+        // Draw amplitude mirror (below center line)
+        ctx.beginPath();
+        for (let i = 0; i < waveformData.length; i++) {
+            const x = i * stepX;
+            const amplitude = waveformData[i] * centerY * 8;
+            const y = centerY + amplitude;
+            
+            if (i === 0) {
+                ctx.moveTo(x, y);
+            } else {
+                ctx.lineTo(x, y);
+            }
+        }
+        ctx.stroke();
+        
+        // Add subtle glow effect
+        ctx.shadowColor = color;
+        ctx.shadowBlur = 2;
+        ctx.stroke();
+        ctx.shadowBlur = 0;
     }
 
     updateTrackLEDs() {
@@ -681,16 +829,78 @@ class FredgentaAPC {
         switch (message.type) {
             case 'status':
                 console.log('Status:', message.message);
+                if (message.state) {
+                    this.updateSystemStatus('cloud-status', message.state.toUpperCase());
+                }
                 break;
             case 'generated_audio':
-                this.handleGeneratedAudio(message);
+                this.handleGeneratedAudioChunk(message);
                 break;
             case 'generated_sample':
                 this.handleGeneratedSample(message);
                 break;
+            case 'audio_injection_response':
+                this.handleMagentaRTResponse(message);
+                break;
             case 'error':
                 console.error('Server error:', message.message);
+                this.updateSystemStatus('cloud-status', 'ERROR');
                 break;
+        }
+    }
+    
+    handleMagentaRTResponse(message) {
+        console.log('Received Magenta RT audio response:', {
+            latency_ms: message.latency_ms,
+            chunk_duration: message.chunk_duration,
+            data_size: message.data ? message.data.length : 0
+        });
+        
+        if (!message.data) {
+            console.error('No audio data in Magenta RT response');
+            return;
+        }
+        
+        try {
+            // Decode base64 audio data
+            const binaryString = atob(message.data);
+            const bytes = new Uint8Array(binaryString.length);
+            for (let i = 0; i < binaryString.length; i++) {
+                bytes[i] = binaryString.charCodeAt(i);
+            }
+            
+            // Convert bytes back to Float32Array (stereo interleaved)
+            const audioData = new Float32Array(bytes.buffer);
+            
+            // Add to playback queue with metadata
+            const audioChunk = {
+                data: audioData,
+                duration: message.chunk_duration || this.chunkDurationSeconds,
+                timestamp: message.timestamp || Date.now(),
+                latency: message.latency_ms || 0,
+                crossfadeData: null // Will be populated from crossfade portion
+            };
+            
+            // Extract crossfade data (first 40ms of the chunk)
+            if (audioData.length >= this.crossfadeSamples * 2) {
+                audioChunk.crossfadeData = audioData.slice(0, this.crossfadeSamples * 2);
+                audioChunk.playbackData = audioData.slice(this.crossfadeSamples * 2);
+            } else {
+                audioChunk.playbackData = audioData;
+            }
+            
+            this.generatedAudioQueue.push(audioChunk);
+            console.log(`Added audio chunk to queue. Queue length: ${this.generatedAudioQueue.length}`);
+            
+            // Update status to show successful generation
+            this.updateSystemStatus('cloud-status', 'READY');
+            if (message.latency_ms) {
+                this.updateSystemStatus('system-latency', `${message.latency_ms}ms`);
+            }
+            
+        } catch (error) {
+            console.error('Error processing Magenta RT response:', error);
+            this.updateSystemStatus('cloud-status', 'ERROR');
         }
     }
     
@@ -772,24 +982,108 @@ class FredgentaAPC {
         }
     }
     
-    sendAudioToCloud(audioData) {
+    sendAudioChunkToMagenta() {
         if (!this.websocket || this.websocket.readyState !== WebSocket.OPEN) {
+            console.warn('WebSocket not connected - cannot send audio chunk to Magenta RT');
             return;
         }
         
-        // Convert Float32Array to base64
-        const bytes = new Uint8Array(audioData.buffer);
+        console.log('Sending 2-second audio chunk to Magenta RT service');
+        
+        // Convert Float32Array to base64 for transmission
+        const bytes = new Uint8Array(this.audioChunkBuffer.buffer);
         const base64 = btoa(String.fromCharCode.apply(null, bytes));
         
+        // Collect active track prompts with weights (like Magenta RT notebook multi-prompt system)
+        const activePrompts = [];
+        for (let trackId = 1; trackId <= 8; trackId++) {
+            const track = this.tracks[trackId];
+            // Include tracks that have knob value > 0 AND are not muted
+            if (track && track.knobValue > 0 && !track.mute) {
+                const weight = track.knobValue / 100.0; // Convert 0-100 to 0.0-1.0
+                activePrompts.push({
+                    prompt: track.prompt,
+                    weight: weight,
+                    track_id: trackId
+                });
+            }
+        }
+        
+        // If no tracks are active (all muted or zero), use the selected track if not muted
+        if (activePrompts.length === 0) {
+            const selectedTrack = this.tracks[this.selectedTrack];
+            if (selectedTrack && !selectedTrack.mute) {
+                activePrompts.push({
+                    prompt: selectedTrack.prompt,
+                    weight: Math.max(0.1, selectedTrack.knobValue / 100.0), // Minimum 10% if selected
+                    track_id: this.selectedTrack
+                });
+            } else {
+                // Fallback: use a default prompt if all tracks are muted
+                activePrompts.push({
+                    prompt: 'ambient background texture',
+                    weight: 0.1,
+                    track_id: 0 // Special ID for fallback
+                });
+                console.log('All tracks muted - using fallback ambient prompt');
+            }
+        }
+        
+        // Debug: Show muted vs active tracks
+        const mutedTracks = [];
+        for (let trackId = 1; trackId <= 8; trackId++) {
+            const track = this.tracks[trackId];
+            if (track && track.mute) {
+                mutedTracks.push(trackId);
+            }
+        }
+        
+        console.log(`Sending ${activePrompts.length} style prompts to Magenta RT:`, 
+                    activePrompts.map(p => `Track ${p.track_id}: ${p.prompt} (${(p.weight*100).toFixed(0)}%)`));
+        
+        if (mutedTracks.length > 0) {
+            console.log(`Muted tracks (weight = 0):`, mutedTracks);
+        }
+        
+        // Send Magenta RT Audio Injection message with multiple prompts
         const message = {
-            type: 'audio_chunk',
+            type: 'audio_injection',
             data: base64,
+            format: 'float32',
             sampleRate: this.sampleRate,
             channels: 2,
-            timestamp: Date.now()
+            chunkDuration: this.chunkDurationSeconds,
+            timestamp: Date.now(),
+            // Multi-prompt system (like Magenta RT notebook)
+            style_prompts: activePrompts, // Array of {prompt, weight, track_id}
+            temperature: this.magentaTemperature || 1.2,
+            guidance_weight: this.magentaGuidanceWeight || 1.5,
+            topk: 30,
+            beats_per_loop: this.magentaBeatsPerLoop || 8,
+            bpm: this.bpm || 120,
+            model_feedback: 0.0, // Start with no feedback, increase after intro
+            input_volume: 1.0,
+            model_volume: 0.0 // Will be increased by server after intro loops
         };
         
         this.websocket.send(JSON.stringify(message));
+        
+        // Show visual feedback that chunk was sent
+        this.updateSystemStatus('cloud-status', 'PROCESSING');
+        
+        // Reset status after expected processing time
+        setTimeout(() => {
+            if (this.websocket && this.websocket.readyState === WebSocket.OPEN) {
+                this.updateSystemStatus('cloud-status', 'READY');
+            }
+        }, 500); // Reset after 500ms
+    }
+    
+    // Legacy method - keep for backwards compatibility but update
+    sendAudioToCloud(audioData) {
+        // This method is now deprecated in favor of sendAudioChunkToMagenta
+        // But we'll keep it for any existing code that might call it
+        console.log('Legacy sendAudioToCloud called - consider using sendAudioChunkToMagenta instead');
     }
 
     // Track management methods
@@ -1081,16 +1375,429 @@ class FredgentaAPC {
         
         if (settingsBtn) {
             settingsBtn.addEventListener('click', () => {
-                // TODO: Open settings dialog
-                console.log('Settings clicked');
+                this.showSettingsModal();
             });
         }
         
         if (cloudBtn) {
             cloudBtn.addEventListener('click', () => {
-                // TODO: Open cloud connection dialog
-                console.log('Cloud clicked');
+                this.toggleCloudConnection();
             });
+        }
+        
+        // Initialize Magenta RT parameter controls
+        this.initializeMagentaControls();
+    }
+    
+    showSettingsModal() {
+        const modal = document.getElementById('settings-modal');
+        if (modal) {
+            modal.style.display = 'block';
+            this.initializeSettingsModal();
+        }
+    }
+    
+    initializeSettingsModal() {
+        // Populate current device selections
+        const inputSelect = document.getElementById('inputDevice');
+        const outputSelect = document.getElementById('outputDevice');
+        
+        // Settings modal event listeners
+        const closeBtn = document.getElementById('settings-modal-close');
+        const cancelBtn = document.getElementById('settings-cancel');
+        const saveBtn = document.getElementById('settings-save');
+        
+        if (closeBtn) {
+            closeBtn.addEventListener('click', () => {
+                document.getElementById('settings-modal').style.display = 'none';
+            });
+        }
+        
+        if (cancelBtn) {
+            cancelBtn.addEventListener('click', () => {
+                document.getElementById('settings-modal').style.display = 'none';
+            });
+        }
+        
+        if (saveBtn) {
+            saveBtn.addEventListener('click', () => {
+                this.applySettings();
+                document.getElementById('settings-modal').style.display = 'none';
+            });
+        }
+    }
+    
+    applySettings() {
+        const inputDevice = document.getElementById('inputDevice').value;
+        const outputDevice = document.getElementById('outputDevice').value;
+        const sampleRate = parseInt(document.getElementById('sampleRate').value);
+        const bufferSize = parseInt(document.getElementById('bufferSize').value);
+        const serverUrl = document.getElementById('serverUrl').value;
+        const apiKey = document.getElementById('apiKey').value;
+        
+        // Apply audio settings
+        if (sampleRate !== this.sampleRate || bufferSize !== this.bufferSize) {
+            this.sampleRate = sampleRate;
+            this.bufferSize = bufferSize;
+            
+            // Restart audio with new settings if running
+            if (this.isRunning) {
+                this.stopAudio();
+                setTimeout(() => this.startAudio(), 100);
+            }
+        }
+        
+        // Store settings in localStorage
+        localStorage.setItem('fredgenta_settings', JSON.stringify({
+            inputDevice,
+            outputDevice,
+            sampleRate,
+            bufferSize,
+            serverUrl,
+            apiKey
+        }));
+        
+        console.log('Settings applied:', { inputDevice, outputDevice, sampleRate, bufferSize });
+    }
+    
+    loadSettings() {
+        const saved = localStorage.getItem('fredgenta_settings');
+        if (saved) {
+            try {
+                const settings = JSON.parse(saved);
+                if (settings.sampleRate) this.sampleRate = settings.sampleRate;
+                if (settings.bufferSize) this.bufferSize = settings.bufferSize;
+                return settings;
+            } catch (e) {
+                console.warn('Failed to load settings:', e);
+            }
+        }
+        return {};
+    }
+    
+    toggleCloudConnection() {
+        if (this.cloudConnection && this.cloudConnection.readyState === WebSocket.OPEN) {
+            this.disconnectFromCloud();
+        } else {
+            this.connectToCloud();
+        }
+    }
+    
+    updateCloudStatus(status) {
+        const cloudBtn = document.getElementById('cloud-btn');
+        if (cloudBtn) {
+            cloudBtn.classList.remove('connected', 'disconnected', 'connecting');
+            cloudBtn.classList.add(status);
+            
+            const statusDisplay = document.getElementById('cloud-status');
+            if (statusDisplay) {
+                switch (status) {
+                    case 'connected':
+                        statusDisplay.textContent = 'ONLINE';
+                        statusDisplay.style.color = '#00ff41';
+                        break;
+                    case 'connecting':
+                        statusDisplay.textContent = 'CONNECTING';
+                        statusDisplay.style.color = '#ffaa00';
+                        break;
+                    case 'disconnected':
+                    default:
+                        statusDisplay.textContent = 'OFFLINE';
+                        statusDisplay.style.color = '#ff4444';
+                        break;
+                }
+            }
+        }
+    }
+    
+    connectToCloud() {
+        const settings = this.loadSettings();
+        const serverUrl = settings.serverUrl || 'ws://localhost:8080/ws';
+        
+        this.updateCloudStatus('connecting');
+        
+        try {
+            this.cloudConnection = new WebSocket(serverUrl);
+            
+            this.cloudConnection.onopen = () => {
+                console.log('Connected to Magenta RT service');
+                this.updateCloudStatus('connected');
+            };
+            
+            this.cloudConnection.onmessage = (event) => {
+                this.handleCloudMessage(event);
+            };
+            
+            this.cloudConnection.onclose = () => {
+                console.log('Disconnected from Magenta RT service');
+                this.updateCloudStatus('disconnected');
+                this.cloudConnection = null;
+            };
+            
+            this.cloudConnection.onerror = (error) => {
+                console.error('Cloud connection error:', error);
+                this.updateCloudStatus('disconnected');
+            };
+        } catch (error) {
+            console.error('Failed to connect to cloud:', error);
+            this.updateCloudStatus('disconnected');
+        }
+    }
+    
+    disconnectFromCloud() {
+        if (this.cloudConnection) {
+            this.cloudConnection.close();
+            this.cloudConnection = null;
+        }
+        this.updateCloudStatus('disconnected');
+    }
+    
+    initializeMagentaControls() {
+        const temperatureSlider = document.getElementById('temperature-slider');
+        const temperatureValue = document.getElementById('temperature-value');
+        const guidanceSlider = document.getElementById('guidance-slider');
+        const guidanceValue = document.getElementById('guidance-value');
+        const beatsPerLoop = document.getElementById('beats-per-loop');
+        
+        // Temperature control
+        if (temperatureSlider && temperatureValue) {
+            temperatureSlider.addEventListener('input', (e) => {
+                const value = parseFloat(e.target.value);
+                temperatureValue.textContent = value.toFixed(1);
+                // Store in global parameters for next audio chunk
+                this.magentaTemperature = value;
+                console.log('Temperature updated:', value);
+            });
+        }
+        
+        // Guidance weight control  
+        if (guidanceSlider && guidanceValue) {
+            guidanceSlider.addEventListener('input', (e) => {
+                const value = parseFloat(e.target.value);
+                guidanceValue.textContent = value.toFixed(1);
+                // Store in global parameters
+                this.magentaGuidanceWeight = value;
+                console.log('Guidance weight updated:', value);
+            });
+        }
+        
+        // Beats per loop control
+        if (beatsPerLoop) {
+            beatsPerLoop.addEventListener('change', (e) => {
+                const value = parseInt(e.target.value);
+                this.magentaBeatsPerLoop = value;
+                console.log('Beats per loop updated:', value);
+            });
+        }
+        
+        // Initialize default values
+        this.magentaTemperature = 1.2;
+        this.magentaGuidanceWeight = 1.5;
+        this.magentaBeatsPerLoop = 8;
+        
+        // Initialize preset bank system
+        this.initializePresetBanks();
+    }
+    
+    initializePresetBanks() {
+        const bankSelect = document.getElementById('preset-bank-select');
+        const loadBtn = document.getElementById('load-bank');
+        const saveBtn = document.getElementById('save-bank');
+        
+        // Preset slot buttons
+        for (let slot = 1; slot <= 4; slot++) {
+            const presetBtn = document.getElementById(`preset-${slot}`);
+            if (presetBtn) {
+                presetBtn.addEventListener('click', () => {
+                    this.loadPresetSlot(slot);
+                });
+            }
+        }
+        
+        if (loadBtn) {
+            loadBtn.addEventListener('click', () => {
+                const selectedBank = bankSelect?.value || '1';
+                this.loadPresetBank(selectedBank);
+            });
+        }
+        
+        if (saveBtn) {
+            saveBtn.addEventListener('click', () => {
+                const selectedBank = bankSelect?.value || '1';
+                this.savePresetBank(selectedBank);
+            });
+        }
+        
+        // Initialize bank storage
+        this.presetBanks = this.loadPresetBanksFromStorage();
+    }
+    
+    savePresetBank(bankId) {
+        // Capture current state of all tracks
+        const bankData = {
+            tracks: {},
+            audioParams: {
+                bpm: this.bpm,
+                temperature: this.magentaTemperature,
+                guidance: this.magentaGuidanceWeight,
+                beatsPerLoop: this.magentaBeatsPerLoop
+            },
+            timestamp: Date.now()
+        };
+        
+        // Save all 8 track states
+        for (let trackId = 1; trackId <= 8; trackId++) {
+            const track = this.tracks[trackId];
+            if (track) {
+                bankData.tracks[trackId] = {
+                    name: track.name,
+                    prompt: track.prompt,
+                    knobValue: track.knobValue,
+                    mute: track.mute,
+                    volume: track.volume
+                };
+            }
+        }
+        
+        // Save to storage
+        this.presetBanks[`bank_${bankId}`] = bankData;
+        this.savePresetBanksToStorage();
+        
+        console.log(`Saved preset bank ${bankId}:`, bankData);
+        
+        // Visual feedback
+        const saveBtn = document.getElementById('save-bank');
+        if (saveBtn) {
+            const originalText = saveBtn.textContent;
+            saveBtn.textContent = 'SAVED!';
+            saveBtn.style.color = '#00ff00';
+            setTimeout(() => {
+                saveBtn.textContent = originalText;
+                saveBtn.style.color = '';
+            }, 1000);
+        }
+    }
+    
+    loadPresetBank(bankId) {
+        const bankData = this.presetBanks[`bank_${bankId}`];
+        if (!bankData) {
+            console.log(`No data found for bank ${bankId}`);
+            return;
+        }
+        
+        console.log(`Loading preset bank ${bankId}:`, bankData);
+        
+        // Restore all track states
+        for (let trackId = 1; trackId <= 8; trackId++) {
+            const trackData = bankData.tracks[trackId];
+            if (trackData && this.tracks[trackId]) {
+                const track = this.tracks[trackId];
+                track.name = trackData.name;
+                track.prompt = trackData.prompt;
+                track.knobValue = trackData.knobValue;
+                track.mute = trackData.mute;
+                track.volume = trackData.volume;
+                
+                // Update UI elements
+                this.updateTrackUI(trackId);
+            }
+        }
+        
+        // Restore audio parameters
+        if (bankData.audioParams) {
+            this.setBPM(bankData.audioParams.bpm || 120);
+            this.magentaTemperature = bankData.audioParams.temperature || 1.2;
+            this.magentaGuidanceWeight = bankData.audioParams.guidance || 1.5;
+            this.magentaBeatsPerLoop = bankData.audioParams.beatsPerLoop || 8;
+            
+            // Update UI controls
+            this.updateAudioParamUI();
+        }
+        
+        // Visual feedback
+        const loadBtn = document.getElementById('load-bank');
+        if (loadBtn) {
+            const originalText = loadBtn.textContent;
+            loadBtn.textContent = 'LOADED!';
+            loadBtn.style.color = '#00ff00';
+            setTimeout(() => {
+                loadBtn.textContent = originalText;
+                loadBtn.style.color = '';
+            }, 1000);
+        }
+    }
+    
+    loadPresetSlot(slot) {
+        // For now, slots are just shortcuts to banks
+        // This could be expanded to have multiple presets per bank
+        const bankId = slot.toString();
+        this.loadPresetBank(bankId);
+        
+        // Update preset button visual state
+        document.querySelectorAll('.preset-btn').forEach(btn => btn.classList.remove('active'));
+        const slotBtn = document.getElementById(`preset-${slot}`);
+        if (slotBtn) {
+            slotBtn.classList.add('active');
+            setTimeout(() => slotBtn.classList.remove('active'), 2000);
+        }
+    }
+    
+    updateTrackUI(trackId) {
+        const track = this.tracks[trackId];
+        
+        // Update track label
+        const label = document.querySelector(`[data-track="${trackId}"] .track-label`);
+        if (label) label.textContent = track.name;
+        
+        // Update knob position (visual representation would need CSS transform)
+        // Update mute state
+        const icon = document.getElementById(`track${trackId}-icon`);
+        if (icon) {
+            icon.style.opacity = track.mute ? '0.3' : '1.0';
+        }
+    }
+    
+    updateAudioParamUI() {
+        // Update BPM display
+        const tempoInput = document.getElementById('tempo-value');
+        if (tempoInput) tempoInput.value = this.bpm;
+        
+        // Update sliders
+        const tempSlider = document.getElementById('temperature-slider');
+        const tempValue = document.getElementById('temperature-value');
+        if (tempSlider && tempValue) {
+            tempSlider.value = this.magentaTemperature;
+            tempValue.textContent = this.magentaTemperature.toFixed(1);
+        }
+        
+        const guidanceSlider = document.getElementById('guidance-slider');
+        const guidanceValue = document.getElementById('guidance-value');
+        if (guidanceSlider && guidanceValue) {
+            guidanceSlider.value = this.magentaGuidanceWeight;
+            guidanceValue.textContent = this.magentaGuidanceWeight.toFixed(1);
+        }
+        
+        const loopSelect = document.getElementById('beats-per-loop');
+        if (loopSelect) {
+            loopSelect.value = this.magentaBeatsPerLoop;
+        }
+    }
+    
+    savePresetBanksToStorage() {
+        try {
+            localStorage.setItem('fredgenta_preset_banks', JSON.stringify(this.presetBanks));
+        } catch (error) {
+            console.error('Failed to save preset banks:', error);
+        }
+    }
+    
+    loadPresetBanksFromStorage() {
+        try {
+            const stored = localStorage.getItem('fredgenta_preset_banks');
+            return stored ? JSON.parse(stored) : {};
+        } catch (error) {
+            console.error('Failed to load preset banks:', error);
+            return {};
         }
     }
 
