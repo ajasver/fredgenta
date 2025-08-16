@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fredgenta - AI Music Production System</title>
+    <link rel="stylesheet" href="styles.css">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+</head>
+<body>
+    <div class="apc-container">
+        <!-- Main Hardware Panel -->
+        <div class="hardware-panel">
+            
+            <!-- LEFT SECTION: MPC STYLE 8 KNOBS + 4 SAMPLE PADS -->
+            <div class="mpc-section">
+                <div class="section-header">MAGENTA MPC</div>
+                
+                <!-- 8 Knobs Grid (4x2) -->
+                <div class="knobs-grid">
+                    <div class="knob-unit" data-track="1">
+                        <div class="track-label" data-track="1">LOFI</div>
+                        <div class="knob-container">
+                            <div class="led-ring">
+                                <div class="led" data-led="1"></div>
+                                <div class="led" data-led="2"></div>
+                                <div class="led" data-led="3"></div>
+                                <div class="led" data-led="4"></div>
+                                <div class="led" data-led="5"></div>
+                                <div class="led" data-led="6"></div>
+                                <div class="led" data-led="7"></div>
+                                <div class="led" data-led="8"></div>
+                            </div>
+                            <div class="knob" id="track1-knob">
+                                <div class="knob-pointer"></div>
+                            </div>
+                        </div>
+                        <i class="fas fa-music track-icon" id="track1-icon"></i>
+                        <div class="status-led" id="track1-status"></div>
+                    </div>
+                    
+                    <div class="knob-unit" data-track="2">
+                        <div class="track-label" data-track="2">JAZZ</div>
+                        <div class="knob-container">
+                            <div class="led-ring">
+                                <div class="led" data-led="1"></div>
+                                <div class="led" data-led="2"></div>
+                                <div class="led" data-led="3"></div>
+                                <div class="led" data-led="4"></div>
+                                <div class="led" data-led="5"></div>
+                                <div class="led" data-led="6"></div>
+                                <div class="led" data-led="7"></div>
+                                <div class="led" data-led="8"></div>
+                            </div>
+                            <div class="knob" id="track2-knob">
+                                <div class="knob-pointer"></div>
+                            </div>
+                        </div>
+                        <i class="fas fa-guitar track-icon" id="track2-icon"></i>
+                        <div class="status-led" id="track2-status"></div>
+                    </div>
+                    
+                    <div class="knob-unit" data-track="3">
+                        <div class="track-label" data-track="3">AMBNT</div>
+                        <div class="knob-container">
+                            <div class="led-ring">
+                                <div class="led" data-led="1"></div>
+                                <div class="led" data-led="2"></div>
+                                <div class="led" data-led="3"></div>
+                                <div class="led" data-led="4"></div>
+                                <div class="led" data-led="5"></div>
+                                <div class="led" data-led="6"></div>
+                                <div class="led" data-led="7"></div>
+                                <div class="led" data-led="8"></div>
+                            </div>
+                            <div class="knob" id="track3-knob">
+                                <div class="knob-pointer"></div>
+                            </div>
+                        </div>
+                        <i class="fas fa-water track-icon" id="track3-icon"></i>
+                        <div class="status-led" id="track3-status"></div>
+                    </div>
+                    
+                    <div class="knob-unit" data-track="4">
+                        <div class="track-label" data-track="4">TRAP</div>
+                        <div class="knob-container">
+                            <div class="led-ring">
+                                <div class="led" data-led="1"></div>
+                                <div class="led" data-led="2"></div>
+                                <div class="led" data-led="3"></div>
+                                <div class="led" data-led="4"></div>
+                                <div class="led" data-led="5"></div>
+                                <div class="led" data-led="6"></div>
+                                <div class="led" data-led="7"></div>
+                                <div class="led" data-led="8"></div>
+                            </div>
+                            <div class="knob" id="track4-knob">
+                                <div class="knob-pointer"></div>
+                            </div>
+                        </div>
+                        <i class="fas fa-drum track-icon" id="track4-icon"></i>
+                        <div class="status-led" id="track4-status"></div>
+                    </div>
+                    
+                    <div class="knob-unit" data-track="5">
+                        <div class="track-label" data-track="5">ACOUS</div>
+                        <div class="knob-container">
+                            <div class="led-ring">
+                                <div class="led" data-led="1"></div>
+                                <div class="led" data-led="2"></div>
+                                <div class="led" data-led="3"></div>
+                                <div class="led" data-led="4"></div>
+                                <div class="led" data-led="5"></div>
+                                <div class="led" data-led="6"></div>
+                                <div class="led" data-led="7"></div>
+                                <div class="led" data-led="8"></div>
+                            </div>
+                            <div class="knob" id="track5-knob">
+                                <div class="knob-pointer"></div>
+                            </div>
+                        </div>
+                        <i class="fas fa-guitar track-icon" id="track5-icon"></i>
+                        <div class="status-led" id="track5-status"></div>
+                    </div>
+                    
+                    <div class="knob-unit" data-track="6">
+                        <div class="track-label" data-track="6">SYNTH</div>
+                        <div class="knob-container">
+                            <div class="led-ring">
+                                <div class="led" data-led="1"></div>
+                                <div class="led" data-led="2"></div>
+                                <div class="led" data-led="3"></div>
+                                <div class="led" data-led="4"></div>
+                                <div class="led" data-led="5"></div>
+                                <div class="led" data-led="6"></div>
+                                <div class="led" data-led="7"></div>
+                                <div class="led" data-led="8"></div>
+                            </div>
+                            <div class="knob" id="track6-knob">
+                                <div class="knob-pointer"></div>
+                            </div>
+                        </div>
+                        <i class="fas fa-wave-square track-icon" id="track6-icon"></i>
+                        <div class="status-led" id="track6-status"></div>
+                    </div>
+                    
+                    <div class="knob-unit" data-track="7">
+                        <div class="track-label" data-track="7">ORCH</div>
+                        <div class="knob-container">
+                            <div class="led-ring">
+                                <div class="led" data-led="1"></div>
+                                <div class="led" data-led="2"></div>
+                                <div class="led" data-led="3"></div>
+                                <div class="led" data-led="4"></div>
+                                <div class="led" data-led="5"></div>
+                                <div class="led" data-led="6"></div>
+                                <div class="led" data-led="7"></div>
+                                <div class="led" data-led="8"></div>
+                            </div>
+                            <div class="knob" id="track7-knob">
+                                <div class="knob-pointer"></div>
+                            </div>
+                        </div>
+                        <i class="fas fa-violin track-icon" id="track7-icon"></i>
+                        <div class="status-led" id="track7-status"></div>
+                    </div>
+                    
+                    <div class="knob-unit" data-track="8">
+                        <div class="track-label" data-track="8">BASS</div>
+                        <div class="knob-container">
+                            <div class="led-ring">
+                                <div class="led" data-led="1"></div>
+                                <div class="led" data-led="2"></div>
+                                <div class="led" data-led="3"></div>
+                                <div class="led" data-led="4"></div>
+                                <div class="led" data-led="5"></div>
+                                <div class="led" data-led="6"></div>
+                                <div class="led" data-led="7"></div>
+                                <div class="led" data-led="8"></div>
+                            </div>
+                            <div class="knob" id="track8-knob">
+                                <div class="knob-pointer"></div>
+                            </div>
+                        </div>
+                        <i class="fas fa-sliders-h track-icon" id="track8-icon"></i>
+                        <div class="status-led" id="track8-status"></div>
+                    </div>
+                </div>
+                
+                <!-- 8 Sample Trigger Pads (2x4) -->
+                <div class="sample-pads">
+                    <button class="sample-pad" id="pad1">
+                        <i class="fas fa-circle pad-icon"></i>
+                        <div class="pad-number">1</div>
+                        <div class="pad-label">KICK</div>
+                    </button>
+                    <button class="sample-pad" id="pad2">
+                        <i class="fas fa-stop pad-icon"></i>
+                        <div class="pad-number">2</div>
+                        <div class="pad-label">SNARE</div>
+                    </button>
+                    <button class="sample-pad" id="pad3">
+                        <i class="fas fa-adjust pad-icon"></i>
+                        <div class="pad-number">3</div>
+                        <div class="pad-label">HIHAT</div>
+                    </button>
+                    <button class="sample-pad" id="pad4">
+                        <i class="fas fa-dot-circle pad-icon"></i>
+                        <div class="pad-number">4</div>
+                        <div class="pad-label">PERC</div>
+                    </button>
+                    <button class="sample-pad" id="pad5">
+                        <i class="fas fa-sun pad-icon"></i>
+                        <div class="pad-number">5</div>
+                        <div class="pad-label">CRASH</div>
+                    </button>
+                    <button class="sample-pad" id="pad6">
+                        <i class="fas fa-record-vinyl pad-icon"></i>
+                        <div class="pad-number">6</div>
+                        <div class="pad-label">RIDE</div>
+                    </button>
+                    <button class="sample-pad" id="pad7">
+                        <i class="fas fa-hand-paper pad-icon"></i>
+                        <div class="pad-number">7</div>
+                        <div class="pad-label">CLAP</div>
+                    </button>
+                    <button class="sample-pad" id="pad8">
+                        <i class="fas fa-pepper-hot pad-icon"></i>
+                        <div class="pad-number">8</div>
+                        <div class="pad-label">SHAKER</div>
+                    </button>
+                </div>
+                
+                <!-- Dynamic Prompt Bar -->
+                <div class="prompt-bar">
+                    <div class="prompt-bar-header">
+                        <span class="prompt-target" id="prompt-target">TRACK 1</span>
+                        <span class="prompt-type" id="prompt-type">MAGENTA PROMPT</span>
+                    </div>
+                    <textarea id="dynamic-prompt" class="prompt-input" placeholder="Enter prompt for selected track/sample..." rows="2">lofi hip hop beat with vinyl crackle</textarea>
+                    <div class="prompt-controls">
+                        <button class="prompt-btn apply" id="apply-prompt">APPLY</button>
+                        <button class="prompt-btn clear" id="clear-prompt">CLEAR</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- CENTER SECTION: TRANSPORT & MASTER -->
+            <div class="center-section">
+                <!-- Transport Controls -->
+                <div class="transport-section">
+                    <div class="section-header">TRANSPORT</div>
+                    <div class="transport-controls">
+                        <button class="transport-btn" id="play-btn">
+                            <i class="fas fa-play"></i>
+                        </button>
+                        <button class="transport-btn" id="stop-btn">
+                            <i class="fas fa-stop"></i>
+                        </button>
+                        <button class="transport-btn" id="record-btn">
+                            <i class="fas fa-circle"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Master Section -->
+                <div class="master-section">
+                    <div class="section-header">MASTER</div>
+                    <div class="master-controls">
+                        <div class="master-knob-container">
+                            <div class="master-knob" id="master-volume">
+                                <div class="knob-pointer"></div>
+                            </div>
+                            <label>VOLUME</label>
+                        </div>
+                        <div class="master-fader">
+                            <input type="range" class="vertical-fader master" id="master-fader" min="0" max="100" value="85">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Quick Preset Section -->
+                <div class="preset-section">
+                    <div class="section-header">PRESETS</div>
+                    <div class="preset-buttons">
+                        <button class="preset-btn" id="preset-lofi">LOFI</button>
+                        <button class="preset-btn" id="preset-jazz">JAZZ</button>
+                        <button class="preset-btn" id="preset-trap">TRAP</button>
+                        <button class="preset-btn" id="preset-ambient">AMBIENT</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- RIGHT SECTION: AUDIO I/O -->
+            <div class="audio-section">
+                <div class="section-header">AUDIO I/O</div>
+                
+                <!-- Device Selection -->
+                <div class="device-panel">
+                    <div class="device-group">
+                        <label>INPUT DEVICE</label>
+                        <select id="inputDevice" class="device-select">
+                            <option value="">Loading...</option>
+                        </select>
+                    </div>
+                    <div class="device-group">
+                        <label>OUTPUT DEVICE</label>
+                        <select id="outputDevice" class="device-select">
+                            <option value="">Loading...</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- VU Meters -->
+                <div class="vu-meters">
+                    <div class="vu-meter-group">
+                        <label>INPUT</label>
+                        <div class="vu-meter" id="input-vu">
+                            <div class="vu-bar" data-level="1"></div>
+                            <div class="vu-bar" data-level="2"></div>
+                            <div class="vu-bar" data-level="3"></div>
+                            <div class="vu-bar" data-level="4"></div>
+                            <div class="vu-bar" data-level="5"></div>
+                            <div class="vu-bar" data-level="6"></div>
+                            <div class="vu-bar" data-level="7"></div>
+                            <div class="vu-bar" data-level="8"></div>
+                            <div class="vu-bar" data-level="9"></div>
+                            <div class="vu-bar" data-level="10"></div>
+                        </div>
+                        <div class="gain-knob" id="input-gain">
+                            <div class="knob-pointer"></div>
+                        </div>
+                    </div>
+                    <div class="vu-meter-group">
+                        <label>OUTPUT</label>
+                        <div class="vu-meter" id="output-vu">
+                            <div class="vu-bar" data-level="1"></div>
+                            <div class="vu-bar" data-level="2"></div>
+                            <div class="vu-bar" data-level="3"></div>
+                            <div class="vu-bar" data-level="4"></div>
+                            <div class="vu-bar" data-level="5"></div>
+                            <div class="vu-bar" data-level="6"></div>
+                            <div class="vu-bar" data-level="7"></div>
+                            <div class="vu-bar" data-level="8"></div>
+                            <div class="vu-bar" data-level="9"></div>
+                            <div class="vu-bar" data-level="10"></div>
+                        </div>
+                        <div class="gain-knob" id="output-gain">
+                            <div class="knob-pointer"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Waveform Display -->
+                <div class="waveform-display">
+                    <canvas id="waveform-canvas" width="320" height="120"></canvas>
+                </div>
+
+                <!-- System Status -->
+                <div class="status-panel">
+                    <div class="status-row">
+                        <span class="status-label">LATENCY:</span>
+                        <span class="status-value" id="system-latency">--ms</span>
+                    </div>
+                    <div class="status-row">
+                        <span class="status-label">CLOUD:</span>
+                        <span class="status-value" id="cloud-status">OFFLINE</span>
+                    </div>
+                    <div class="status-row">
+                        <span class="status-label">TRACKS:</span>
+                        <span class="status-value" id="active-tracks">0/8</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Bottom Panel: Global Controls -->
+        <div class="bottom-panel">
+            <div class="global-controls">
+                <button class="global-btn power" id="power-btn">
+                    <i class="fas fa-power-off"></i>
+                    <span>POWER</span>
+                </button>
+                <button class="global-btn" id="settings-btn">
+                    <i class="fas fa-cog"></i>
+                    <span>SETTINGS</span>
+                </button>
+                <button class="global-btn" id="cloud-btn">
+                    <i class="fas fa-cloud"></i>
+                    <span>CLOUD</span>
+                </button>
+                <div class="tempo-display">
+                    <input type="number" class="tempo-value" id="tempo-value" value="120" min="60" max="200">
+                    <div class="tempo-label">BPM</div>
+                    <button class="tap-tempo-btn" id="tap-tempo">TAP</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Track Prompt Editor Modal -->
+    <div class="modal-overlay" id="track-prompt-modal" style="display: none;">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Edit Track <span id="modal-track-number">1</span> Prompt</h3>
+                <button class="modal-close" id="modal-close">×</button>
+            </div>
+            <div class="modal-body">
+                <label for="track-name-input">Track Name:</label>
+                <input type="text" id="track-name-input" class="track-input" maxlength="12">
+                
+                <label for="track-prompt-input">Magenta Prompt:</label>
+                <textarea id="track-prompt-input" class="track-textarea" rows="4" placeholder="Describe the musical style for this track..."></textarea>
+                
+                <label for="track-model-select">Magenta Model:</label>
+                <select id="track-model-select" class="track-select">
+                    <option value="music_vae">MusicVAE</option>
+                    <option value="performance_rnn">PerformanceRNN</option>
+                    <option value="drums_rnn">DrumsRNN</option>
+                    <option value="melody_rnn">MelodyRNN</option>
+                </select>
+            </div>
+            <div class="modal-footer">
+                <button class="modal-btn cancel" id="modal-cancel">Cancel</button>
+                <button class="modal-btn save" id="modal-save">Save</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="renderer.js"></script>
+</body>
+</html>
